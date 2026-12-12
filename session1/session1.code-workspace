@@ -1,0 +1,31 @@
+{
+	"folders": [
+		{
+			"path": "."
+		},
+		{
+			"path": "../.github"
+		},
+		{
+			"path": "../.vscode"
+		},
+		{
+			"path": "../docs"
+		},
+		{
+			"path": "../learn"
+		},
+		{
+			"path": "../practice"
+		},
+		{
+			"path": "../project-flask"
+		},
+		{
+			"path": "../project-pygame"
+		},
+		{
+			"path": "../project-streamlit"
+		}
+	]
+}
