@@ -1,107 +1,298 @@
-"""
-My Buildathon 2 project (Pygame)
-TODO: change this line to your game's name
 
-Run (terminal inside the project-pygame folder):
-    python game.py
+from ursina import *
+import random
+import sys
 
-This boilerplate already works: a start screen, a player you move with the arrow keys,
-and a game-over screen. Fill in the TODOs to turn it into YOUR game.
+app = Ursina()
 
-Game states:  "start"  ->  SPACE  ->  "playing"  ->  (your rule)  ->  "game_over"  ->  SPACE  ->  "playing"
-"""
-import random      # for random positions: random.randint(0, WIDTH - 40)
+window.title = "3D Car Racing Game"
+window.borderless = False
+window.exit_button.visible = False
+window.fps_counter.enabled = True
 
-import pygame
+# Game variables
+score = 0
+speed = 20
+game_over = False
+enemy_timer = 0
 
-# ---------- Setup ----------
-pygame.init()
-WIDTH, HEIGHT = 800, 600
-screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("My Game")          # TODO: your game's name
-clock = pygame.time.Clock()
-font = pygame.font.SysFont(None, 36)
-big_font = pygame.font.SysFont(None, 80)
+# Sky
+Sky(color=color.rgb(120, 190, 255))
 
-# Colours (R, G, B). TODO: choose your own
-BG = (24, 26, 38)
-WHITE = (255, 255, 255)
-PLAYER_COLOR = (80, 200, 255)
-GOLD = (255, 210, 0)
+# Ground
+ground = Entity(
+    model='plane',
+    scale=(200, 1, 200),
+    position=(0, -0.6, 0),
+    color=color.rgb(40, 130, 40)
+)
 
-PLAYER_SPEED = 7
+# Road
+road = Entity(
+    model='cube',
+    scale=(12, 0.2, 200),
+    position=(0, -0.4, 0),
+    color=color.dark_gray
+)
 
+# Road borders
+for x in [-6.2, 6.2]:
+    Entity(
+        model='cube',
+        scale=(0.3, 0.3, 200),
+        position=(x, -0.25, 0),
+        color=color.white
+    )
 
-def reset_game():
-    """Set every game variable back to its starting value (start and restart)."""
-    global player, score
-    player = pygame.Rect(WIDTH // 2 - 25, HEIGHT - 80, 50, 50)
+# Road markings
+lines = []
+
+for z in range(-90, 100, 10):
+    line = Entity(
+        model='cube',
+        scale=(0.15, 0.05, 4),
+        position=(0, -0.28, z),
+        color=color.yellow
+    )
+    lines.append(line)
+
+# Car creation function
+def create_car(car_color):
+    car = Entity()
+
+    # Main body
+    Entity(
+        parent=car,
+        model='cube',
+        scale=(1.5, 0.6, 3),
+        position=(0, 0.65, 0),
+        color=car_color
+    )
+
+    # Cabin
+    Entity(
+        parent=car,
+        model='cube',
+        scale=(1.1, 0.7, 1.4),
+        position=(0, 1.25, -0.2),
+        color=color.rgb(40, 70, 100)
+    )
+
+    # Wheels
+    for x in [-0.85, 0.85]:
+        for z in [-1, 1]:
+            Entity(
+                parent=car,
+                model='cylinder',
+                scale=(0.4, 0.25, 0.4),
+                rotation=(0, 0, 90),
+                position=(x, 0.35, z),
+                color=color.black
+            )
+
+    # Headlights
+    for x in [-0.5, 0.5]:
+        Entity(
+            parent=car,
+            model='cube',
+            scale=(0.3, 0.2, 0.1),
+            position=(x, 0.7, 1.5),
+            color=color.yellow
+        )
+
+    return car
+
+# Player car
+player = create_car(color.blue)
+player.position = (0, 0, -10)
+
+# Camera
+camera.position = (0, 8, -22)
+camera.rotation_x = 15
+camera.fov = 90
+
+# Enemy cars
+enemies = []
+
+def spawn_enemy():
+    enemy = create_car(
+        random.choice([
+            color.red,
+            color.orange,
+            color.azure,
+            color.pink
+        ])
+    )
+
+    enemy.x = random.choice([-4, -2, 0, 2, 4])
+    enemy.z = random.uniform(55, 80)
+    enemy.speed_x = random.choice([-1, 1]) * random.uniform(0.5, 2)
+    enemies.append(enemy)
+
+# Trees
+trees = []
+
+def create_tree(x, z):
+    tree = Entity(position=(x, 0, z))
+
+    Entity(
+        parent=tree,
+        model='cylinder',
+        scale=(0.5, 3, 0.5),
+        position=(0, 1.5, 0),
+        color=color.brown
+    )
+
+    Entity(
+        parent=tree,
+        model='sphere',
+        scale=(2, 3, 2),
+        position=(0, 3.5, 0),
+        color=color.green
+    )
+
+    return tree
+
+for z in range(-100, 120, 12):
+    trees.append(create_tree(-10, z))
+    trees.append(create_tree(10, z))
+
+# UI
+score_text = Text(
+    text='Score: 0',
+    position=(-0.85, 0.45),
+    scale=2,
+    color=color.white
+)
+
+game_text = Text(
+    text='',
+    origin=(0, 0),
+    scale=3,
+    color=color.red
+)
+
+restart_text = Text(
+    text='',
+    origin=(0, 0),
+    y=-0.1,
+    scale=1.5
+)
+
+# Restart function
+def restart():
+    global score, speed, game_over, enemy_timer
+
     score = 0
-    # TODO: reset your own variables here too (list of enemies, lives, timer...)
-    # Remember to add their names to the "global" line above.
+    speed = 20
+    game_over = False
+    enemy_timer = 0
 
+    player.position = (0, 0, -10)
+    player.rotation_y = 0
 
-def draw_text(text, the_font, color, center_y):
-    """Draw text centred horizontally at height center_y."""
-    surface = the_font.render(text, True, color)
-    screen.blit(surface, surface.get_rect(center=(WIDTH // 2, center_y)))
+    for enemy in enemies:
+        destroy(enemy)
 
+    enemies.clear()
 
-reset_game()
-state = "start"
-running = True
+    game_text.text = ''
+    restart_text.text = ''
 
-# ---------- Game loop ----------
-while running:
-    # ===== 1. EVENTS =====
-    for event in pygame.event.get():
-        if event.type == pygame.QUIT:
-            running = False
-        if event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
-            if state in ("start", "game_over"):
-                reset_game()
-                state = "playing"
-        # TEMPORARY: press Q to test the game-over screen. Remove it when you add your own rule.
-        if event.type == pygame.KEYDOWN and event.key == pygame.K_q and state == "playing":
-            state = "game_over"
+    score_text.text = 'Score: 0'
 
-    # ===== 2. UPDATE =====
-    if state == "playing":
-        keys = pygame.key.get_pressed()
-        if keys[pygame.K_LEFT]:
-            player.x -= PLAYER_SPEED
-        if keys[pygame.K_RIGHT]:
-            player.x += PLAYER_SPEED
-        if keys[pygame.K_UP]:
-            player.y -= PLAYER_SPEED
-        if keys[pygame.K_DOWN]:
-            player.y += PLAYER_SPEED
-        player.clamp_ip(screen.get_rect())      # stay inside the window
+# Keyboard controls
+def input(key):
+    if key == 'escape':
+        application.quit()
 
-        # TODO: move your objects (falling items, enemies, bullets...)
-        # TODO: check collisions with player.colliderect(other_rect)
-        # TODO: change the score:  score += 1
-        # TODO: your game-over rule, e.g.  if lives == 0: state = "game_over"
+    if key == 'r' and game_over:
+        restart()
 
-    # ===== 3. DRAW =====
-    screen.fill(BG)
+# Main update function
+def update():
+    global score, speed, game_over, enemy_timer
 
-    if state == "start":
-        draw_text("MY GAME", big_font, GOLD, 230)              # TODO: your game's name
-        draw_text("Arrow keys to move", font, WHITE, 320)      # TODO: your instructions
-        draw_text("Press SPACE to start", font, WHITE, 370)
+    if game_over:
+        return
 
-    elif state == "playing":
-        pygame.draw.rect(screen, PLAYER_COLOR, player, border_radius=8)
-        # TODO: draw your objects here
-        screen.blit(font.render(f"Score: {score}", True, WHITE), (10, 10))
+    dt = time.dt
 
-    else:  # game_over
-        draw_text("GAME OVER", big_font, (255, 90, 90), 230)
-        draw_text(f"Score: {score}", font, WHITE, 320)
-        draw_text("Press SPACE to play again", font, WHITE, 370)
+    # Player movement
+    move = 6 * dt
 
-    pygame.display.flip()
-    clock.tick(60)
+    if held_keys['left arrow'] or held_keys['a']:
+        player.x -= move
 
-pygame.quit()
+    if held_keys['right arrow'] or held_keys['d']:
+        player.x += move
+
+    if held_keys['up arrow'] or held_keys['w']:
+        player.z += move
+
+    if held_keys['down arrow'] or held_keys['s']:
+        player.z -= move
+
+    # Road boundaries
+    player.x = max(-4.8, min(4.8, player.x))
+    player.z = max(-18, min(5, player.z))
+
+    # Camera follows player
+    camera.x = lerp(camera.x, player.x, 4 * dt)
+    camera.z = player.z - 12
+    camera.y = 8
+    camera.rotation_x = 15
+
+    # Move road markings
+    for line in lines:
+        line.z -= speed * dt
+
+        if line.z < -25:
+            line.z += 200
+
+    # Move trees
+    for tree in trees:
+        tree.z -= speed * dt
+
+        if tree.z < -30:
+            tree.z += 220
+
+    # Spawn enemy cars
+    enemy_timer += dt
+
+    if enemy_timer > 1.5:
+        spawn_enemy()
+        enemy_timer = 0
+
+    # Move enemy cars
+    for enemy in enemies[:]:
+
+        enemy.z -= speed * dt
+        enemy.x += enemy.speed_x * dt
+
+        if enemy.x > 5 or enemy.x < -5:
+            enemy.speed_x *= -1
+
+        # Collision detection
+        if distance(
+            player.position,
+            enemy.position
+        ) < 2.2:
+            game_over = True
+
+            game_text.text = 'GAME OVER'
+            restart_text.text = 'Press R to Restart'
+
+        # Remove passed enemies
+        if enemy.z < -30:
+            enemies.remove(enemy)
+            destroy(enemy)
+
+            score += 1
+            score_text.text = f'Score: {score}'
+
+    # Increase difficulty
+    speed = 20 + score * 0.5
+
+# Start game
+app.run()
